@@ -126,9 +126,9 @@ def build_paddle(lang: str, max_side: int):
     if "rec_batch_num" in params:
         kwargs["rec_batch_num"] = 6
     if "cpu_threads" in params:
-        kwargs["cpu_threads"] = 4
+        kwargs["cpu_threads"] = 1
     if "enable_mkldnn" in params:
-        kwargs["enable_mkldnn"] = True
+        kwargs["enable_mkldnn"] = False
 
     return PaddleOCR(**kwargs)
 
