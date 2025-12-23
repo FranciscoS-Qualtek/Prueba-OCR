@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OCR Tester (Optimized)</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    h1 { margin-bottom: 6px; }
+    .muted { color: #666; font-size: 0.92rem; }
+    .grid { display: grid; grid-template-columns: 420px 1fr; gap: 16px; align-items: start; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 12px; background: #fff; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    label { font-size: 0.92rem; color: #333; }
+    select, input[type="number"], input[type="text"] { padding: 8px; border-radius: 10px; border: 1px solid #ccc; }
+    input[type="file"] { padding: 6px; }
+    button { padding: 10px 14px; border-radius: 10px; border: 1px solid #ccc; cursor: pointer; background: #f6f6f6; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    img { max-width: 100%; border-radius: 10px; border: 1px solid #eee; }
+    pre { white-space: pre-wrap; word-wrap: break-word; background: #0b0b0b; color: #eaeaea; padding: 12px; border-radius: 12px; overflow: auto; max-height: 520px; }
+    textarea { width: 100%; min-height: 260px; padding: 10px; border-radius: 12px; border: 1px solid #ddd; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    .kpi .box { border: 1px solid #eee; border-radius: 12px; padding: 10px; background: #fafafa; }
+    .kpi .box .v { font-weight: 700; font-size: 1.1rem; }
+    .kpi .box .t { color: #666; font-size: 0.85rem; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+    .tab { padding: 8px 12px; border-radius: 999px; border: 1px solid #ddd; background: #fafafa; cursor: pointer; font-size: 0.92rem; }
+    .tab.active { background: #111; color: #fff; border-color: #111; }
+    .hidden { display: none; }
+    .badge { display:inline-block; padding: 3px 8px; border-radius: 999px; background:#eef; border: 1px solid #dde; font-size: 0.8rem; }
+
+    .mini { font-size: 0.88rem; }
+    .pill { display:inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid #eee; background:#fafafa; }
+    .list { border: 1px solid #eee; border-radius: 12px; padding: 8px; max-height: 340px; overflow: auto; background: #fcfcfc; }
+    .line { padding: 8px; border-radius: 10px; cursor: pointer; }
+    .line:hover { background: #f1f1f1; }
+    .line mark { background: #ffe08a; padding: 0 2px; border-radius: 4px; }
+    .sep { border: none; border-top: 1px solid #eee; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h1>OCR Tester (Optimized)</h1>
+  <p class="muted">Sube una imagen y revisa: extracción estructurada + texto OCR completo.</p>
+
+  <div class="grid">
+    <!-- Panel izquierdo -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Entrada</strong>
+        <a class="muted" href="/health" target="_blank">health</a>
+      </div>
+
+      <div style="margin-top:10px;">
+        <input id="file" type="file" accept="image/*" />
+      </div>
+
+      <div style="margin-top:10px;">
+        <div class="row">
+          <label for="lang">Idioma</label>
+          <select id="lang">
+            <option value="auto" selected>auto (ES primero)</option>
+            <option value="es">es</option>
+            <option value="fr">fr</option>
+          </select>
+        </div>
+
+        <div class="row" style="margin-top:10px;">
+          <label>
+            <input id="enhance" type="checkbox" checked />
+            Enhance (CLAHE)
+          </label>
+
+          <label for="maxSide">max_side</label>
+          <input id="maxSide" type="number" min="800" max="6000" step="100" value="2200" />
+        </div>
+
+        <div class="row" style="margin-top:12px;">
+          <button id="btn">Procesar</button>
+          <span id="status" class="muted"></span>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <strong>Preview</strong>
+        <div style="margin-top:8px;">
+          <img id="preview" alt="preview" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel derecho -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Salida</strong>
+        <span id="meta" class="muted"></span>
+      </div>
+
+      <div id="kpis" class="kpi" style="margin-top:10px;"></div>
+
+      <div class="tabs" style="margin-top:14px;">
+        <div id="tabExtracted" class="tab active">Extraído</div>
+        <div id="tabOcr" class="tab">OCR TXT</div>
+        <div id="tabLines" class="tab">Líneas OCR</div>
+        <div id="tabJson" class="tab">JSON</div>
+      </div>
+
+      <div id="panelExtracted">
+        <div id="extractedView" class="card" style="border-color:#eee; background:#fcfcfc;"></div>
+      </div>
+
+      <div id="panelOcr" class="hidden">
+        <div class="row" style="justify-content: space-between; margin-bottom:8px;">
+          <div class="row">
+            <span class="badge">ocr.text</span>
+            <span class="muted mini" id="ocrStats"></span>
+          </div>
+          <div class="row">
+            <button id="copyTxt">Copiar TXT</button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:8px;">
+          <input id="findText" type="text" placeholder="Buscar en OCR (ej: TOTAL, RUT, IVA...)" style="flex: 1;" />
+          <button id="findBtn">Buscar</button>
+          <button id="clearFindBtn">Limpiar</button>
+        </div>
+
+        <textarea id="ocrText" spellcheck="false"></textarea>
+      </div>
+
+      <div id="panelLines" class="hidden">
+        <div class="row" style="justify-content: space-between; margin-bottom:8px;">
+          <div class="row">
+            <span class="badge">ocr.lines</span>
+            <span class="muted mini" id="linesStats"></span>
+          </div>
+          <div class="row">
+            <button id="copyLines">Copiar líneas</button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:8px;">
+          <input id="linesFilter" type="text" placeholder="Filtrar líneas (ej: TOTAL, TTC, RUT...)" style="flex: 1;" />
+          <button id="clearLinesFilter">Limpiar</button>
+        </div>
+
+        <div id="linesList" class="list"></div>
+        <p class="muted mini" style="margin-top:8px;">
+          Tip: haz click en una línea para enviarla al portapapeles y buscarla en el OCR TXT.
+        </p>
+      </div>
+
+      <div id="panelJson" class="hidden">
+        <div class="row" style="justify-content: space-between; margin-bottom:8px;">
+          <span class="badge">Respuesta completa</span>
+          <div class="row">
+            <button id="copyExtracted">Copiar extracción</button>
+            <button id="copyJson">Copiar JSON</button>
+          </div>
+        </div>
+        <pre id="jsonOut">{}</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileEl = document.getElementById('file');
+    const previewEl = document.getElementById('preview');
+    const btnEl = document.getElementById('btn');
+    const statusEl = document.getElementById('status');
+    const langEl = document.getElementById('lang');
+    const enhanceEl = document.getElementById('enhance');
+    const maxSideEl = document.getElementById('maxSide');
+
+    const metaEl = document.getElementById('meta');
+    const kpisEl = document.getElementById('kpis');
+    const extractedViewEl = document.getElementById('extractedView');
+    const ocrTextEl = document.getElementById('ocrText');
+    const jsonOutEl = document.getElementById('jsonOut');
+
+    const ocrStatsEl = document.getElementById('ocrStats');
+    const linesStatsEl = document.getElementById('linesStats');
+
+    const tabExtracted = document.getElementById('tabExtracted');
+    const tabOcr = document.getElementById('tabOcr');
+    const tabLines = document.getElementById('tabLines');
+    const tabJson = document.getElementById('tabJson');
+
+    const panelExtracted = document.getElementById('panelExtracted');
+    const panelOcr = document.getElementById('panelOcr');
+    const panelLines = document.getElementById('panelLines');
+    const panelJson = document.getElementById('panelJson');
+
+    const copyTxtBtn = document.getElementById('copyTxt');
+    const copyLinesBtn = document.getElementById('copyLines');
+    const copyExtractedBtn = document.getElementById('copyExtracted');
+    const copyJsonBtn = document.getElementById('copyJson');
+
+    const findTextEl = document.getElementById('findText');
+    const findBtnEl = document.getElementById('findBtn');
+    const clearFindBtnEl = document.getElementById('clearFindBtn');
+
+    const linesFilterEl = document.getElementById('linesFilter');
+    const clearLinesFilterEl = document.getElementById('clearLinesFilter');
+    const linesListEl = document.getElementById('linesList');
+
+    let currentFile = null;
+    let lastResponse = null;
+
+    function setTab(active) {
+      [tabExtracted, tabOcr, tabLines, tabJson].forEach(t => t.classList.remove('active'));
+      [panelExtracted, panelOcr, panelLines, panelJson].forEach(p => p.classList.add('hidden'));
+
+      if (active === 'extracted') {
+        tabExtracted.classList.add('active');
+        panelExtracted.classList.remove('hidden');
+      } else if (active === 'ocr') {
+        tabOcr.classList.add('active');
+        panelOcr.classList.remove('hidden');
+      } else if (active === 'lines') {
+        tabLines.classList.add('active');
+        panelLines.classList.remove('hidden');
+      } else {
+        tabJson.classList.add('active');
+        panelJson.classList.remove('hidden');
+      }
+    }
+
+    tabExtracted.onclick = () => setTab('extracted');
+    tabOcr.onclick = () => setTab('ocr');
+    tabLines.onclick = () => setTab('lines');
+    tabJson.onclick = () => setTab('json');
+
+    fileEl.addEventListener('change', () => {
+      const f = fileEl.files && fileEl.files[0];
+      currentFile = f || null;
+      lastResponse = null;
+
+      metaEl.textContent = "";
+      kpisEl.innerHTML = "";
+      extractedViewEl.innerHTML = "";
+      ocrTextEl.value = "";
+      jsonOutEl.textContent = "{}";
+      ocrStatsEl.textContent = "";
+      linesStatsEl.textContent = "";
+      linesListEl.innerHTML = "";
+      findTextEl.value = "";
+      linesFilterEl.value = "";
+
+      if (!currentFile) {
+        previewEl.removeAttribute('src');
+        return;
+      }
+      previewEl.src = URL.createObjectURL(currentFile);
+      statusEl.textContent = "";
+    });
+
+    function fmt(v) {
+      if (v === null || v === undefined) return "—";
+      if (typeof v === "object") return JSON.stringify(v);
+      return String(v);
+    }
+
+    function renderKPIs(timings) {
+      if (!timings) { kpisEl.innerHTML = ""; return; }
+      const items = [
+        ["Total", timings.total],
+        ["OCR", timings.ocr],
+        ["Pre", timings.preprocess],
+        ["Decode", timings.decode],
+        ["Extract", timings.extract],
+      ];
+      kpisEl.innerHTML = items.map(([t, v]) => `
+        <div class="box">
+          <div class="v">${(v ?? 0).toFixed ? v.toFixed(2) : v} ms</div>
+          <div class="t">${t}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderExtracted(resp) {
+      const ex = resp.extracted || {};
+      const o = resp.ocr || {};
+      const s = resp.settings || {};
+      const tried = (o.tried || []).map(x => `${x.lang}: score ${x.score} / chars ${x.chars}`).join(" | ");
+
+      const total = ex.total || null;
+      const totalView = total
+        ? `<div class="row"><strong>Total:</strong> <span class="pill"><strong>${fmt(total.value)}</strong></span> <span class="muted mini">raw=${fmt(total.raw)}</span></div>
+           <div class="row muted mini" style="margin-top:2px;"><strong>Origen:</strong> ${fmt(total.line)}</div>`
+        : `<div class="row"><strong>Total:</strong> <span>—</span></div>`;
+
+      extractedViewEl.innerHTML = `
+        <div class="row" style="justify-content: space-between;">
+          <div><strong>Documento</strong></div>
+          <div class="muted">${fmt(resp.file)}</div>
+        </div>
+
+        <hr class="sep" />
+
+        <div class="row"><strong>Tipo:</strong> <span>${fmt(ex.doc_type)}</span></div>
+        <div class="row"><strong>Fecha/Hora:</strong> <span>${fmt(ex.datetime)}</span></div>
+        ${totalView}
+        <div class="row"><strong>RUTs:</strong> <span>${(ex.ruts && ex.ruts.length) ? ex.ruts.join(", ") : "—"}</span></div>
+
+        <hr class="sep" />
+
+        <div class="row"><strong>OCR lang:</strong> <span>${fmt(o.lang_selected)}</span></div>
+        <div class="row"><strong>OCR score:</strong> <span>${fmt(o.score)}</span></div>
+        <div class="row"><strong>Intentos:</strong> <span class="muted">${tried || "—"}</span></div>
+
+        <hr class="sep" />
+
+        <div class="row muted mini">
+          <span class="pill">enhance=${fmt(s.enhance)}</span>
+          <span class="pill">max_side=${fmt(s.max_side)}</span>
+          <span class="pill">lang_req=${fmt(s.lang_request)}</span>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function highlight(text, q) {
+      if (!q) return escapeHtml(text);
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      return escapeHtml(text).replace(re, (m) => `<mark>${m}</mark>`);
+    }
+
+    function renderLines(lines, q) {
+      const filtered = (lines || []).filter(l => !q || l.toLowerCase().includes(q.toLowerCase()));
+      linesStatsEl.textContent = `(${filtered.length}/${(lines || []).length})`;
+
+      linesListEl.innerHTML = filtered.map((l, idx) => `
+        <div class="line" data-line="${escapeHtml(l)}">
+          <span class="muted mini">#${idx + 1}</span> — <span>${highlight(l, q)}</span>
+        </div>
+      `).join("");
+
+      // click handler: copia línea y la busca en OCR
+      Array.from(linesListEl.querySelectorAll(".line")).forEach(el => {
+        el.addEventListener("click", async () => {
+          const line = el.getAttribute("data-line") || "";
+          try {
+            await navigator.clipboard.writeText(line);
+            statusEl.textContent = "Línea copiada.";
+          } catch {
+            statusEl.textContent = "No se pudo copiar la línea.";
+          }
+          findTextEl.value = line;
+          setTab("ocr");
+          // también hace scroll al primer match aproximado
+          const txt = ocrTextEl.value || "";
+          const pos = txt.toLowerCase().indexOf(line.toLowerCase().slice(0, 12));
+          if (pos >= 0) {
+            ocrTextEl.focus();
+            ocrTextEl.setSelectionRange(pos, Math.min(pos + line.length, txt.length));
+          }
+        });
+      });
+    }
+
+    copyTxtBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(ocrTextEl.value || "");
+        statusEl.textContent = "TXT copiado.";
+      } catch {
+        statusEl.textContent = "No se pudo copiar TXT.";
+      }
+    };
+
+    copyLinesBtn.onclick = async () => {
+      try {
+        const lines = lastResponse?.ocr?.lines || [];
+        await navigator.clipboard.writeText(lines.join("\n"));
+        statusEl.textContent = "Líneas copiadas.";
+      } catch {
+        statusEl.textContent = "No se pudo copiar líneas.";
+      }
+    };
+
+    copyExtractedBtn.onclick = async () => {
+      try {
+        const extracted = lastResponse?.extracted || {};
+        await navigator.clipboard.writeText(JSON.stringify(extracted, null, 2));
+        statusEl.textContent = "Extracción copiada.";
+      } catch {
+        statusEl.textContent = "No se pudo copiar extracción.";
+      }
+    };
+
+    copyJsonBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(jsonOutEl.textContent || "");
+        statusEl.textContent = "JSON copiado.";
+      } catch {
+        statusEl.textContent = "No se pudo copiar JSON.";
+      }
+    };
+
+    findBtnEl.onclick = () => {
+      const q = (findTextEl.value || "").trim();
+      if (!q) return;
+      const txt = ocrTextEl.value || "";
+      const idx = txt.toLowerCase().indexOf(q.toLowerCase());
+      if (idx >= 0) {
+        ocrTextEl.focus();
+        ocrTextEl.setSelectionRange(idx, Math.min(idx + q.length, txt.length));
+        statusEl.textContent = "Encontrado (seleccionado).";
+      } else {
+        statusEl.textContent = "No encontrado.";
+      }
+    };
+
+    clearFindBtnEl.onclick = () => {
+      findTextEl.value = "";
+      statusEl.textContent = "";
+    };
+
+    linesFilterEl.addEventListener("input", () => {
+      renderLines(lastResponse?.ocr?.lines || [], linesFilterEl.value.trim());
+    });
+
+    clearLinesFilterEl.onclick = () => {
+      linesFilterEl.value = "";
+      renderLines(lastResponse?.ocr?.lines || [], "");
+    };
+
+    btnEl.addEventListener('click', async () => {
+      if (!currentFile) {
+        statusEl.textContent = "Selecciona una imagen primero.";
+        return;
+      }
+
+      btnEl.disabled = true;
+      statusEl.textContent = "Procesando...";
+
+      try {
+        const fd = new FormData();
+        fd.append("file", currentFile);
+        fd.append("lang", langEl.value);
+        fd.append("enhance", enhanceEl.checked ? "1" : "0");
+        fd.append("max_side", maxSideEl.value);
+
+        const res = await fetch("/api/ocr", { method: "POST", body: fd });
+        const data = await res.json();
+        lastResponse = data;
+
+        jsonOutEl.textContent = JSON.stringify(data, null, 2);
+
+        if (!res.ok || data.ok === false) {
+          statusEl.textContent = "Error (ver JSON).";
+          setTab('json');
+          return;
+        }
+
+        metaEl.textContent = `${data.ocr?.lang_selected || ""} | score ${data.ocr?.score ?? ""}`;
+        renderKPIs(data.timings_ms);
+        renderExtracted(data);
+
+        const txt = (data.ocr && data.ocr.text) ? data.ocr.text : "";
+        const lines = (data.ocr && data.ocr.lines) ? data.ocr.lines : [];
+
+        ocrTextEl.value = txt;
+        ocrStatsEl.textContent = `(${txt.length} chars, ${lines.length} líneas)`;
+
+        renderLines(lines, "");
+
+        statusEl.textContent = "OK.";
+        setTab('extracted');
+
+      } catch (e) {
+        statusEl.textContent = "Fallo de red o del servidor.";
+        jsonOutEl.textContent = JSON.stringify({ error: String(e) }, null, 2);
+        setTab('json');
+      } finally {
+        btnEl.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
